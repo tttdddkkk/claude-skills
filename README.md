@@ -121,6 +121,7 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 記録の保存先はこのリポジトリには置かず、作業者が決めた場所にする。スキルは保存先を推測せず、分からなければ聞く。
 
 - `retrospective/templates/record.md` — 振り返り記録1件の形式
+- `harness-improve/templates/improvements.md` — 処理済みの記録と、反映・見送った対策の記録の形式
 
 ## 設計方針
 
