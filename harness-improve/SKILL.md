@@ -12,7 +12,7 @@ description: retrospective で溜めた振り返り記録から、繰り返し�
 
 記録ディレクトリ(`retrospective` の保存先)を確かめる。確かめ方は `retrospective` の手順1と同じで、パスを推測しない。
 
-記録ディレクトリの `improvements.md`(書式は `templates/improvements.md`)の各節にある「処理した記録」に並ぶファイル名が、処理済みの記録である。記録ディレクトリの記録のうち、そこに無いものが未処理の記録になる。`improvements.md` が無ければ、すべて未処理として扱う。未処理の記録だけを読む。
+記録ディレクトリの `improvements.md`(書式は `templates/improvements.md`)の各節にある「処理した記録」に並ぶファイル名が、処理済みの記録である。記録ディレクトリの記録のうち、そこに無いものが未処理の記録になる。記録として数えるのは `YYYY-MM-DD-*.md` のファイルだけで、`improvements.md` は数えない。`improvements.md` が無ければ、すべて未処理として扱う。未処理の記録だけを読む。
 
 未処理の記録が5件未満なら、件数を伝えて止める。作業者が続けるよう言った場合だけ進める。
 
