@@ -123,6 +123,16 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 - `retrospective/templates/record.md` — 振り返り記録1件の形式
 - `harness-improve/templates/improvements.md` — 処理済みの記録と、反映・見送った対策の記録の形式
 
+### `worktree-create` / `implement`
+
+実装をワークツリーで進めるための2スキル。並行する PR どうしの衝突を避けるのが目的。
+
+`implement` は実装の入口で、コードに触れる前に実装計画を出し、同じメッセージでワークツリーを作るかとブランチ名を聞く。作るかどうかはスキルが判定せず、毎回作業者が決める（CLAUDE.md の記述や依頼の種類は、おすすめの理由として添えるだけ）。作る場合は `worktree-create` を呼ぶ。
+
+`worktree-create` は `origin` を fetch して既定ブランチの最新から `.claude/worktrees/<名前>` に作り、lockfile に応じて依存を入れ、`EnterWorktree` で作業場所を移す。削除は行わず、作成時にワークツリーが5個以上か、マージ済み（スカッシュマージ後に push 先のブランチが消えたものを含む）があれば一覧で知らせる。
+
+- `worktree-create/scripts/create.sh` — 作成・アラート・依存の導入
+
 ## 設計方針
 
 - **確認を手順に組み込む** — 生成物をそのまま確定せず、プレビューや推測箇所の明示を挟む
@@ -168,6 +178,10 @@ npm i -D playwright && npx playwright install chromium
 
 検証結果を PR に投稿する（`verify.js --pr`）場合は、`gh` と、対象リポジトリへの push 権限が必要（画像を証跡専用ブランチ `figma-impl-evidence` に push するため）。
 
+### `worktree-create`
+
+`bash` と `git` 2.31 以降。依存の導入には、lockfile に対応するパッケージマネージャー（`npm` / `pnpm` / `yarn` / `bun`）。
+
 ## インストール
 
 ```bash
@@ -177,6 +191,8 @@ git clone https://github.com/tttdddkkk/claude-skills.git ~/.claude/skills
 既に `~/.claude/skills` がある場合は、必要なスキルのディレクトリだけをコピーする。
 
 ただし `figma-impl-init` と `figma-impl` は**対でコピーする**。前者のスクリプトが後者の共有モジュール（`figma-impl/scripts/figma-api.js`）を参照しているため、片方だけでは動かない。
+
+`implement` も `worktree-create` と対でコピーする（ワークツリーを作るときに呼ぶため）。
 
 ## 使い方
 
