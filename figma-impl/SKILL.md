@@ -28,10 +28,10 @@ ls .figma-impl/conversion.md .figma-impl/defaults.md 2>/dev/null
 ```bash
 # Figma で対象レイヤーを選択 → 右クリック → Copy link to selection
 # で得られる URL には ?node-id= が含まれる。それをそのまま渡す
-node ~/.claude/skills/figma-impl/scripts/fetch-node.js "<FigmaのURL>"
+node "${CLAUDE_SKILL_DIR}/scripts/fetch-node.js" "<FigmaのURL>"
 
 # node-id を明示的に渡すこともできる
-node ~/.claude/skills/figma-impl/scripts/fetch-node.js "<FigmaのURL>" 123:456 123:789
+node "${CLAUDE_SKILL_DIR}/scripts/fetch-node.js" "<FigmaのURL>" 123:456 123:789
 ```
 
 **ファイル URL（`?node-id=` を含まないもの）を渡すとエラーになる。**画面全体を1回で取ろうとせず、末端のコンポーネントを1つずつ指定する運用と対になっている。
@@ -77,7 +77,7 @@ npm i -D playwright && npx playwright install chromium
 ```
 
 ```bash
-node ~/.claude/skills/figma-impl/scripts/verify.js --url <実装したページのURL>
+node "${CLAUDE_SKILL_DIR}/scripts/verify.js" --url <実装したページのURL>
 ```
 
 `getBoundingClientRect` / `Range.getClientRects` / `getComputedStyle` で実測し、`nodes.json` と突き合わせる。**出力はズレた行だけ。**
@@ -102,7 +102,7 @@ node ~/.claude/skills/figma-impl/scripts/verify.js --url <実装したページ�
 **「一致しました」を AI の言葉で報告しない。**検証したかどうか自体を人が確かめられないため。差分が無くなったら、PR の最新コミットを push した状態で `--pr` を付けて実行し、スクリプトに直接投稿させる。
 
 ```bash
-node ~/.claude/skills/figma-impl/scripts/verify.js --url <実装したページのURL> --pr <PR番号>
+node "${CLAUDE_SKILL_DIR}/scripts/verify.js" --url <実装したページのURL> --pr <PR番号>
 ```
 
 - レポートは毎回 `.figma-impl/evidence/<実行日時>/` に保存される（`--pr` 無しでも）。`--pr` を付けると同じ内容を PR にコメントする

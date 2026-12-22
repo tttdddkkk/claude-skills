@@ -1,0 +1,13 @@
+{
+  "name": "tttdddkkk",
+  "description": "tttdddkkk の自作プラグイン",
+  "owner": { "name": "tttdddkkk" },
+  "plugins": [
+    {
+      "name": "tttdddkkk-skills",
+      "source": "./",
+      "description": "tttdddkkk の自作スキル集",
+      "skills": ["./"]
+    }
+  ]
+}

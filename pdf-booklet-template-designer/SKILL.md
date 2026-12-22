@@ -5,7 +5,7 @@ description: pdf-booklet スキル用の新しい冊子デザインテンプレ�
 
 # 冊子PDFテンプレート作成スキル
 
-`pdf-booklet` スキル(`~/.claude/skills/pdf-booklet/`)用の新しいデザインテンプレートを作成する。テンプレートは見た目(CSS)だけを担当し、Markdownの解釈・ページネーションは `pdf-booklet/lib/engine.py` が共通で行う。
+`pdf-booklet` スキル(`${CLAUDE_SKILL_DIR}/../pdf-booklet/`)用の新しいデザインテンプレートを作成する。テンプレートは見た目(CSS)だけを担当し、Markdownの解釈・ページネーションは `pdf-booklet/lib/engine.py` が共通で行う。
 
 ## 1. 要望をヒアリングする
 
@@ -20,13 +20,15 @@ description: pdf-booklet スキル用の新しい冊子デザインテンプレ�
 ## 2. 契約を読む
 
 必ず以下を読んでから設計する:
-- `~/.claude/skills/pdf-booklet/lib/HTML_CONTRACT.md` — スタイルすべき正確なHTML構造・CSSクラス一覧
-- `~/.claude/skills/pdf-booklet/SKILL.md` の「レンダリング上の既知の制約」— PDF書き出しで壊れる表現(グラデーション文字の`background-clip: text`、ぼかし付き`box-shadow`)を踏まない
+- `${CLAUDE_SKILL_DIR}/../pdf-booklet/lib/HTML_CONTRACT.md` — スタイルすべき正確なHTML構造・CSSクラス一覧
+- `${CLAUDE_SKILL_DIR}/../pdf-booklet/SKILL.md` の「レンダリング上の既知の制約」— PDF書き出しで壊れる表現(グラデーション文字の`background-clip: text`、ぼかし付き`box-shadow`)を踏まない
 - 既存テンプレート(例: `templates/soft-ui-chapter-color/style.css`)を構造の参考にする(コピペではなく、ヒアリング内容に沿って再設計する)
 
 ## 3. テンプレートを作成する
 
-`~/.claude/skills/pdf-booklet/templates/<スラッグ>/` に以下を作成する:
+作成先は `${CLAUDE_SKILL_DIR}/../pdf-booklet/templates/<スラッグ>/` とする。ただし、このパスに `plugins/cache` が含まれる場合(プラグインとして導入した場合)、そこに置いたファイルはプラグインの更新で引き継がれない。その場合は、配布元である claude-skills リポジトリの `pdf-booklet/templates/<スラッグ>/` に作成する。リポジトリの場所が分からなければ、作成する前にユーザーに確認する。
+
+作成先に以下を置く:
 - `style.css` — HTML契約のセレクタを一通りスタイルする。`--accent` はCSS変数として章ごとにインラインで渡される前提で `var(--accent)` を使う
 - `template.json` — `name`(表示名)・`description`(1〜2文)・`palette`(章カラー配列。ヒアリングで決めた色、または雰囲気に合わせて選定)・`nombre`(ページ番号の体裁。`font_size`/`color`/`font_family`/`align`。省略時は `7pt`/`#7A8194`)
   - ノンブルはPDFのフッター領域に描画されるため `style.css` では変更できない。サイズや色を変えたい場合は必ず `template.json` の `nombre` で指定する
@@ -38,8 +40,8 @@ description: pdf-booklet スキル用の新しい冊子デザインテンプレ�
 `pdf-booklet` スキルの手順(2. ビルドする 〜 3. プレビューする)をそのまま流用して検証する。テスト用の原稿がなければユーザーに確認するか、既存の原稿(手元にあれば)を借りる。
 
 ```
-python3 ~/.claude/skills/pdf-booklet/lib/engine.py \
-  ~/.claude/skills/pdf-booklet/templates/<スラッグ> \
+python3 "${CLAUDE_SKILL_DIR}/../pdf-booklet/lib/engine.py" \
+  <テンプレートを作成したフォルダ> \
   <テスト原稿.md> <一時出力.pdf>
 ```
 
@@ -47,4 +49,4 @@ python3 ~/.claude/skills/pdf-booklet/lib/engine.py \
 
 ## 5. 確認とイテレーション
 
-プレビューをユーザーに見せて確認を取る。修正があれば `style.css` / `template.json` を直し、4に戻る。OKが出たら完成。以降は `pdf-booklet` スキル側の「1. テンプレートを選ぶ」で自動的に選択肢に出るようになる(追加の登録作業は不要)。
+プレビューをユーザーに見せて確認を取る。修正があれば `style.css` / `template.json` を直し、4に戻る。OKが出たら完成。以降は `pdf-booklet` スキル側の「1. テンプレートを選ぶ」で自動的に選択肢に出るようになる(追加の登録作業は不要)。配布元のリポジトリに作成した場合は、変更が配布元の `main` に入り、プラグインを更新したあとに選択肢に出る。

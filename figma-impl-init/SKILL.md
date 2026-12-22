@@ -35,7 +35,7 @@ ls .figma-impl/conversion.md .figma-impl/defaults.md 2>/dev/null
 ### Step 1. Figma ファイルを実測する
 
 ```bash
-node ~/.claude/skills/figma-impl-init/scripts/scan-file.js <FigmaのURL>
+node "${CLAUDE_SKILL_DIR}/scripts/scan-file.js" <FigmaのURL>
 ```
 
 `.figma-impl/scan-report.md` に以下が出る。**推測ではなく実測値。**
