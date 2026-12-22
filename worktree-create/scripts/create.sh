@@ -26,8 +26,10 @@ wt_dir="$root/.claude/worktrees"
 path="$wt_dir/$name"
 
 # 1. 既定ブランチを最新にする
-git fetch --prune origin >/dev/null 2>&1 || die "git fetch origin に失敗しました"
-default="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+out="$(git fetch --prune origin 2>&1)" || die "git fetch origin に失敗しました:
+$out"
+# origin/HEAD が無い（リモートを後から足した）リポジトリでは失敗するので、下のフォールバックへ進める
+default="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')" || default=""
 if [ -z "$default" ]; then
   if git show-ref --verify --quiet refs/remotes/origin/main; then default=main
   elif git show-ref --verify --quiet refs/remotes/origin/master; then default=master
@@ -85,8 +87,9 @@ if ! git check-ignore -q "$wt_dir/" 2>/dev/null; then
 fi
 
 mkdir -p "$wt_dir"
-git worktree add --no-track -b "$branch" "$path" "$base" >/dev/null 2>&1 \
-  || die "git worktree add に失敗しました"
+out="$(git worktree add --no-track -b "$branch" "$path" "$base" 2>&1)" \
+  || die "git worktree add に失敗しました:
+$out"
 echo "作成: $path（ブランチ $branch、起点 $base）"
 
 # 4. 依存を入れる（lockfile で判定。無ければ何もしない）
