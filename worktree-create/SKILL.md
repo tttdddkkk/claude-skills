@@ -25,7 +25,7 @@ bash ~/.claude/skills/worktree-create/scripts/create.sh <名前> [ブランチ�
 スクリプトが行うこと:
 
 1. `git fetch --prune origin` で既定ブランチ（`origin/HEAD`、無ければ `main` / `master`）を最新にする
-2. 既存のワークツリーを調べ、**5個以上**か、片付けてよさそうなもの（既定ブランチにマージ済み、または push 先のブランチが削除済み）があれば一覧を出す。**削除はしない**
+2. 既存のワークツリーを調べ、**5個以上**か、片付けてよさそうなもの（既定ブランチにマージ済み、または push 先のブランチが削除済み）があれば一覧を出す。片付けてよさそうなものに未コミットの変更があれば、それも示す。**削除はしない**
 3. `.claude/worktrees/` が元のリポジトリで未追跡に見えないよう、無視されていなければ `.git/info/exclude` に足す（ローカルのみ。コミットされない）
 4. `git worktree add` で作る。起点は `origin/<既定ブランチ>`
 5. lockfile を見て依存を入れる（`pnpm-lock.yaml` / `yarn.lock` / `bun.lock(b)` / `package-lock.json`）。無ければ何もしない
@@ -43,7 +43,7 @@ bash ~/.claude/skills/worktree-create/scripts/create.sh <名前> [ブランチ�
 
 ## 前提
 
-- git リポジトリの中で実行し、`origin` が設定されていること
+- git リポジトリの中で実行し、`origin` が設定されていること（サブモジュールの中は非対応）
 - `bash` と `git` 2.31 以降（`git rev-parse --path-format` を使うため）
 - 依存の導入には、lockfile に対応するパッケージマネージャー（`npm` / `pnpm` / `yarn` / `bun`）
 

@@ -12,9 +12,10 @@ description: 実装の依頼を受けたら、コードに触れる前に実装�
 ### 1. 現在地を確かめる
 
 ```bash
-git rev-parse --show-toplevel
-[ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] && echo "ワークツリーの中"
+git rev-parse --path-format=absolute --show-toplevel --git-dir --git-common-dir
 ```
+
+2行目（`--git-dir`）と3行目（`--git-common-dir`）が違えば、ワークツリーの中にいる。
 
 - 既にワークツリーの中にいる場合は、手順2の計画で「ワークツリーの中にいるので、ここで実装します」と書き、ワークツリーの質問をしない
 - git リポジトリの外の場合は、ワークツリーの質問をしない

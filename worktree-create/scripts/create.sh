@@ -19,6 +19,8 @@ git check-ref-format --branch "$branch" >/dev/null 2>&1 || die "ブランチ名�
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || die "git リポジトリの中で実行してください"
 # ワークツリーの中から呼ばれても、元のリポジトリを基準にする
 common="$(cd "$root" && git rev-parse --path-format=absolute --git-common-dir)"
+# サブモジュールなどでは .git が作業ツリーの直下に無く、元のリポジトリの場所を決められない
+[ "$(basename "$common")" = ".git" ] || die "サブモジュールなど、.git が作業ツリーの直下に無いリポジトリには対応していません: $common"
 root="$(dirname "$common")"
 cd "$root"
 
@@ -52,15 +54,17 @@ for p in "${existing[@]+"${existing[@]}"}"; do
   [ -n "$b" ] || continue
   reason=""
   # 作ってから1コミットも積んでいないブランチは、起点の祖先なので「マージ済み」と見なさない。
-  # reflog の件数が2件以上（作成＋コミット）のときだけ判定する
-  commits="$(git reflog show --format=%H "refs/heads/$b" 2>/dev/null | wc -l | tr -d ' ')"
-  if [ "${commits:-0}" -ge 2 ] && git merge-base --is-ancestor "$b" "$base" 2>/dev/null; then
+  # 既定ブランチを取り込んだだけの場合も同じなので、reflog にコミットの記録があるときだけ判定する
+  commits="$(git reflog show --format=%gs "refs/heads/$b" 2>/dev/null | grep -cE '^(commit|cherry-pick|revert|am)( \(|:)' || true)"
+  if [ "${commits:-0}" -ge 1 ] && git merge-base --is-ancestor "$b" "$base" 2>/dev/null; then
     reason="$base にマージ済み"
   fi
   if [ -z "$reason" ] && [ "$(git for-each-ref --format='%(upstream:track)' "refs/heads/$b")" = "[gone]" ]; then
     reason="push 先のブランチが削除済み（スカッシュマージ後の可能性）"
   fi
-  [ -n "$reason" ] && stale+=("$p ($b): $reason")
+  [ -n "$reason" ] || continue
+  [ -z "$(git -C "$p" status --porcelain 2>/dev/null)" ] || reason="$reason【未コミットの変更あり】"
+  stale+=("$p ($b): $reason")
 done
 
 if [ "${#existing[@]}" -ge "$ALERT_THRESHOLD" ] || [ "${#stale[@]}" -gt 0 ]; then
