@@ -19,7 +19,7 @@ description: 最新の既定ブランチから `.claude/worktrees/<名前>` に 
 ### 2. スクリプトで作る
 
 ```bash
-bash ~/.claude/skills/worktree-create/scripts/create.sh <名前> [ブランチ名]
+bash "${CLAUDE_SKILL_DIR}/scripts/create.sh" <名前> [ブランチ名]
 ```
 
 スクリプトが行うこと:
