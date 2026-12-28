@@ -143,6 +143,17 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 
 - `worktree-create/scripts/create.sh` — 作成・アラート・依存の導入
 
+### `review-fix-pr`
+
+`implement` の実装が終わったあとを引き継ぎ、レビュー、修正、ドラフト PR の作成まで進める。`implement` の最後から呼ばれる。
+
+レビューと修正は、別々のサブエージェントが担当する。`fixer` が直すたびに `reviewer` が確かめ、修正は最大3回で打ち切る。残った指摘は直さず、PR の本文に書く。本文は `pr-description` で書く。マージは行わない。
+
+対象リポジトリの `CLAUDE.md` / `AGENTS.md` に PR やコミットの決まりがあれば、そちらを優先する。
+
+- `agents/reviewer.md` — 差分を読み、直すべき指摘を返す。観点は通常のコードレビューと、[anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review) から取り込んだセキュリティ（[ライセンス](THIRD_PARTY_NOTICES.md)）
+- `agents/fixer.md` — 指摘だけを直す
+
 ### `break-check`
 
 フロントエンドの変更後に、アプリを実際に動かして壊しにいき、見た結果を報告する。テストや型チェックの通過だけで「完了」としないためのもの。
@@ -200,6 +211,10 @@ npm i -D playwright && npx playwright install chromium
 
 `bash` と `git` 2.31 以降。依存の導入には、lockfile に対応するパッケージマネージャー（`npm` / `pnpm` / `yarn` / `bun`）。
 
+### `review-fix-pr`
+
+`git` と `gh`。対象リポジトリへの push と PR 作成の権限。
+
 ### `break-check`
 
 ブラウザを操作できる手段（Playwright、Claude in Chrome など）と、対象リポジトリの起動に必要なもの。
@@ -208,7 +223,7 @@ npm i -D playwright && npx playwright install chromium
 
 ### プラグインとして入れる
 
-Claude Code で次を実行する。全スキルがまとめて入る。
+Claude Code で次を実行する。全スキルとサブエージェントがまとめて入る。
 
 ```
 /plugin marketplace add tttdddkkk/claude-skills
@@ -230,6 +245,13 @@ git clone https://github.com/tttdddkkk/claude-skills.git ~/.claude/skills
 ただし `figma-impl-init` と `figma-impl` は**対でコピーする**。前者のスクリプトが後者の共有モジュール（`figma-impl/scripts/figma-api.js`）を参照しているため、片方だけでは動かない。
 
 `implement` も `worktree-create` と対でコピーする（ワークツリーを作るときに呼ぶため）。
+
+`implement` から PR 作成まで進めるには、さらに `review-fix-pr` と `pr-description` をコピーし、サブエージェントを `~/.claude/agents/` に置く。`~/.claude/skills` に clone しただけでは、サブエージェントは読み込まれない。
+
+```bash
+mkdir -p ~/.claude/agents
+cp ~/.claude/skills/agents/*.md ~/.claude/agents/
+```
 
 ## 使い方
 
