@@ -206,6 +206,21 @@ npm i -D playwright && npx playwright install chromium
 
 ## インストール
 
+### プラグインとして入れる
+
+Claude Code で次を実行する。全スキルがまとめて入る。
+
+```
+/plugin marketplace add tttdddkkk/claude-skills
+/plugin install tttdddkkk-skills@tttdddkkk
+```
+
+クラウドのセッションで使う場合は、[claude.ai のプラグイン設定](https://claude.ai/customize/plugins)でこのリポジトリをマーケットプレイスとして追加し、プラグインを有効にしてから、新しいセッションを始める。
+
+下の手動コピーと併用すると、同じスキルが二重に入る。どちらか片方だけにする。
+
+### 手動でコピーする
+
 ```bash
 git clone https://github.com/tttdddkkk/claude-skills.git ~/.claude/skills
 ```
@@ -228,7 +243,7 @@ Claude Code で自然文で依頼すると、`description` のトリガーに応
 このコメント、実装と合ってるか見て
 ```
 
-明示的に指定する場合は `/pdf-booklet` のようにスラッシュコマンドとして呼ぶ。
+明示的に指定する場合は `/pdf-booklet` のようにスラッシュコマンドとして呼ぶ。プラグインとして入れた場合は `/tttdddkkk-skills:pdf-booklet` のように、プラグイン名を付ける。
 
 ## ライセンス
 
