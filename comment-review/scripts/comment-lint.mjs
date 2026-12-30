@@ -290,10 +290,13 @@ const symbolSeverity = config.rules[SYMBOL_RULE] ?? 'error';
 const argv = process.argv.slice(2);
 
 const KNOWN_OPTIONS = ['--all', '--json', '--include-fixtures', '--base'];
-const unknownOptions = argv.filter(
-  (a) => a.startsWith('-') && !a.startsWith('--base=') && !KNOWN_OPTIONS.includes(a),
+const invalidArgs = argv.filter(
+  (a, i) =>
+    !KNOWN_OPTIONS.includes(a) &&
+    !a.startsWith('--base=') &&
+    !(argv[i - 1] === '--base' && !a.startsWith('-')),
 );
-if (unknownOptions.length) fail(`不明なオプションです: ${unknownOptions.join(', ')}`);
+if (invalidArgs.length) fail(`不明な引数です: ${invalidArgs.join(', ')}`);
 
 const asJson = argv.includes('--json');
 const scanAll = argv.includes('--all');
