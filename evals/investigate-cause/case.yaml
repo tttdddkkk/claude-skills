@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: investigate-cause
+context:
+  # 評価時の作業ディレクトリ（cwd）の中で実行される。--keep-temp で確認済み
+  scaffold_script: setup.sh

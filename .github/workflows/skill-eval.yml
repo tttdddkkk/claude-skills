@@ -1,0 +1,149 @@
+name: スキルの変更前後の比較
+
+# PR に skill-eval ラベルを付けたときだけ動く。もう一度動かすときは、ラベルを外して付け直す。
+# プランの残りの利用枠が EVAL_MIN_REMAINING 以下なら、動かさずにコメントで知らせる。
+# skill-eval-force ラベルを付けると、残りを確かめずに動かす。
+# 事例1件につき「回数 × 2（変更前と変更後）」だけ Claude を動かし、プランの使用量を消費する。
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: skill-eval-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+env:
+  EVAL_MODEL: sonnet
+  EVAL_RUNS: 3
+  # 変更前・変更後それぞれの上限（定価換算のドル）
+  EVAL_MAX_COST: 5
+  # 5時間の枠と週の枠のどちらかの残りがこの割合（%）以下なら、動かす前に知らせる
+  EVAL_MIN_REMAINING: 70
+
+jobs:
+  skill-eval:
+    # フォークからの PR にはシークレットが渡らないため、動かさない
+    if: contains(fromJSON('["skill-eval", "skill-eval-force"]'), github.event.label.name) && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 動かす事例を決める
+        id: select
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          BASE=$(git merge-base "origin/$BASE_REF" HEAD)
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          git -c core.quotePath=false diff --name-only "$BASE" HEAD > changed.txt
+          node .github/scripts/skill-eval.mjs select changed.txt > cases.tmp
+          # 途中で失敗したときに、空の一覧を「事例なし」と読み違えないよう、最後に置く
+          mv cases.tmp cases.txt
+          cat cases.txt
+
+      - name: 変更前と変更後のプラグインを用意する
+        env:
+          BASE: ${{ steps.select.outputs.base }}
+        run: |
+          set -euo pipefail
+          # 事例は両方とも変更後のものを使う。事例まで変わると、比べたことにならない。
+          for side in before after; do
+            commit=HEAD; [ "$side" = before ] && commit=$BASE
+            dir="$RUNNER_TEMP/$side"
+            mkdir -p "$dir"
+            git archive "$commit" | tar x -C "$dir"
+            rm -rf "$dir/evals"
+            mkdir "$dir/evals"
+            while read -r name; do [ -z "$name" ] || cp -r "evals/$name" "$dir/evals/"; done < cases.txt
+            # 評価機能は plugin.json を必要とするが、このリポジトリには marketplace.json しか無い
+            echo '{"name":"tttdddkkk-skills","version":"0.0.0","skills":["./"]}' > "$dir/.claude-plugin/plugin.json"
+          done
+
+      - name: Claude Code を入れる
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: 残りの利用枠を確かめる
+        id: limits
+        if: github.event.label.name == 'skill-eval'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          if ! grep -q . cases.txt; then exit 0; fi
+          # 残りは、短い返答を1回もらったときに一緒に届く
+          mkdir -p "$RUNNER_TEMP/probe"
+          (cd "$RUNNER_TEMP/probe" && claude -p "OK とだけ返してください" --model "$EVAL_MODEL" --max-turns 1 \
+            --output-format stream-json --verbose) > "$RUNNER_TEMP/probe.jsonl" || echo "確認用の実行: 終了コード $?"
+          status=0
+          node .github/scripts/skill-eval.mjs limits "$RUNNER_TEMP/probe.jsonl" "$EVAL_MIN_REMAINING" > alert.md || status=$?
+          case "$status" in
+            0) rm alert.md ;;
+            3) echo "paused=true" >> "$GITHUB_OUTPUT" ;;
+            *) rm -f alert.md; exit 1 ;;
+          esac
+
+      - name: 変更前と変更後で事例を動かす
+        if: steps.limits.outputs.paused != 'true'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          if ! grep -q . cases.txt; then echo "動かす事例がありません"; exit 0; fi
+          for side in before after; do
+            # 点数が低いだけでも終了コードは1になる。成否は次の集計で決める。
+            claude plugin eval "$RUNNER_TEMP/$side" \
+              --trust-plugin --scaffold --ablation none --no-publish --keep-temp \
+              --allow-tools Write Edit \
+              --model "$EVAL_MODEL" --runs "$EVAL_RUNS" --concurrency 4 \
+              --max-cost-usd "$EVAL_MAX_COST" \
+              --output-dir "$RUNNER_TEMP/results-$side" \
+              --json "$RUNNER_TEMP/$side.json" || echo "$side: 終了コード $?"
+          done
+
+      - name: 結果を PR に書く
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          status=0
+          if [ -f alert.md ]; then
+            mv alert.md body.md
+          elif [ ! -f cases.txt ]; then
+            printf '## スキルの変更前後の比較\n\n⚠️ **比べられません** — 動かす事例を決める前に止まりました。実行ログを確認してください。\n' > body.md
+            status=1
+          elif ! grep -q . cases.txt; then
+            printf '## スキルの変更前後の比較\n\n動かす事例に関係する変更が無いため、動かしていません。\n' > body.md
+          else
+            node .github/scripts/skill-eval.mjs report "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" changed.txt > body.md || status=$?
+          fi
+          printf '\n[実行ログ](%s)\n' "$RUN_URL" >> body.md
+          cat body.md >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR_NUMBER" --body-file body.md || status=1
+          exit "$status"
+
+      - name: 詳しい結果を保存
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-eval-${{ github.event.pull_request.number }}
+          path: |
+            ${{ runner.temp }}/before.json
+            ${{ runner.temp }}/after.json
+            ${{ runner.temp }}/results-*/report.html
+          retention-days: 14
+          if-no-files-found: ignore

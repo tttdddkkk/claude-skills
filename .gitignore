@@ -2,3 +2,6 @@
 
 # Claude Code が管理するスキル群。リポジトリを ~/.claude/skills に配置すると同居する
 /synced/
+
+# claude plugin eval の結果
+/evals/results/
