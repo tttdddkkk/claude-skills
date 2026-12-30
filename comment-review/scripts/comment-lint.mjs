@@ -358,6 +358,18 @@ function collectFromDiff(cmd) {
   let lineNo = 0;
 
   for (const raw of diff.split('\n')) {
+    if (raw.startsWith('diff --git ')) {
+      file = null;
+      continue;
+    }
+    // `"` や `\` を含む名前は core.quotePath=false でも引用符で囲まれる。検査せず、飛ばしたことを知らせる
+    if (!file && raw.startsWith('+++ "b/')) {
+      const escaped = raw.slice('+++ "b/'.length).trim().slice(0, -1);
+      if (TARGET_EXT.test(escaped) && !isIgnored(escaped)) {
+        console.error(`検査を飛ばしました（特殊文字を含むファイル名）: ${escaped}`);
+      }
+      continue;
+    }
     if (raw.startsWith('+++ b/')) {
       const path = raw.slice(6).trim();
       file = path === '/dev/null' ? null : path;
