@@ -324,13 +324,13 @@ function collectLines() {
   if (scanAll) return collectFromWorktree();
   return collectFromDiff(
     baseRef
-      ? `git diff --unified=0 --no-color ${JSON.stringify(baseRef)}...HEAD`
-      : 'git diff --cached --unified=0 --no-color',
+      ? `git -c core.quotePath=false diff --unified=0 --no-color ${JSON.stringify(baseRef)}...HEAD`
+      : 'git -c core.quotePath=false diff --cached --unified=0 --no-color',
   );
 }
 
 function collectFromWorktree() {
-  const files = sh('git ls-files')
+  const files = sh('git -c core.quotePath=false ls-files')
     .split('\n')
     .filter((f) => f && TARGET_EXT.test(f) && !isIgnored(f));
   const out = [];
