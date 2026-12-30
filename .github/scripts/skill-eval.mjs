@@ -1,38 +1,42 @@
 #!/usr/bin/env node
 // スキルの変更前後の評価（.github/workflows/skill-eval.yml）で使う。
 //
-//   skill-eval.mjs tags <変更ファイルの一覧>
-//     変更されたスキルに関係する事例のタグを1行ずつ出す。すべての事例を動かすときは ALL だけを出す。
-//   skill-eval.mjs report <変更前.json> <変更後.json> <タグの一覧>
+//   skill-eval.mjs select <変更ファイルの一覧>
+//     動かす事例の名前を1行ずつ出す。
+//   skill-eval.mjs report <変更前.json> <変更後.json> <変更ファイルの一覧>
 //     2回分の結果を Markdown の表にする。比べられない結果が混ざっていれば終了コード1。
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
-const SHARED = /^(evals\/|\.github\/workflows\/skill-eval\.yml$|\.github\/scripts\/skill-eval\.mjs$)/;
+// 比較の仕組みだけを変えたときは、動くことを確かめる最小限の事例（always）だけにする
+const MECHANISM = /^\.github\/(workflows\/skill-eval\.yml|scripts\/skill-eval\.mjs)$/;
 
-function tags(listPath) {
+/** 変更されたファイルから、動かす事例と、変更されたのに事例が無いスキルを決める。 */
+function select(listPath) {
   const files = readFileSync(listPath, 'utf8').split('\n').filter(Boolean);
-  if (files.some((f) => SHARED.test(f))) return ['ALL'];
-  const found = new Set();
+  const changedTags = new Set();
+  const changedCases = new Set();
+  let always = false;
   for (const f of files) {
     const [dir, second] = f.split('/');
-    if (dir === 'agents' && second?.endsWith('.md')) found.add(`agents-${second.slice(0, -3)}`);
+    if (MECHANISM.test(f)) always = true;
+    else if (dir === 'evals') changedCases.add(second);
+    else if (dir === 'agents' && second?.endsWith('.md')) changedTags.add(`agents-${second.slice(0, -3)}`);
     // SKILL.md の無いディレクトリとルート直下のファイルは、スキルの動作に関係しない
-    else if (second && existsSync(`${dir}/SKILL.md`)) found.add(dir);
+    else if (second && existsSync(`${dir}/SKILL.md`)) changedTags.add(dir);
   }
-  if (found.size > 0) found.add('always');
-  return [...found];
-}
+  if (changedTags.size > 0) always = true;
 
-/** 変更されたのに、確かめる事例が1件も無いスキル。0件を「問題なし」と読まれないように知らせる。 */
-function untested(tagsPath) {
+  const cases = [];
   const covered = new Set();
-  for (const name of readdirSync('evals')) {
+  for (const name of readdirSync('evals').sort()) {
     const file = `evals/${name}/prompt.md`;
     if (!existsSync(file)) continue;
     const m = readFileSync(file, 'utf8').match(/^tags: \[(.*)\]$/m);
-    for (const t of m?.[1].split(',') ?? []) covered.add(t.trim());
+    const tags = (m?.[1] ?? '').split(',').map((t) => t.trim());
+    for (const t of tags) covered.add(t);
+    if (changedCases.has(name) || (always && tags.includes('always')) || tags.some((t) => changedTags.has(t))) cases.push(name);
   }
-  return readFileSync(tagsPath, 'utf8').split('\n').filter((t) => t && t !== 'ALL' && !covered.has(t));
+  return { cases, untested: [...changedTags].filter((t) => !covered.has(t)) };
 }
 
 function load(path) {
@@ -86,7 +90,7 @@ function trace(run) {
 
 const cell = (s) => String(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|').replace(/[<>`@]/g, '').slice(0, 300);
 
-function report(beforePath, afterPath, tagsPath) {
+function report(beforePath, afterPath, listPath) {
   const before = load(beforePath);
   const after = load(afterPath);
   const out = ['## スキルの変更前後の比較', ''];
@@ -95,8 +99,9 @@ function report(beforePath, afterPath, tagsPath) {
   let down = 0;
   let up = 0;
   let unusable = 0;
+  let zero = 0;
   const details = [];
-  for (const t of untested(tagsPath)) notes.push(`${cell(t)} を確かめる事例がありません。evals/ に足すまで、このスキルの変化は分かりません`);
+  for (const t of select(listPath).untested) notes.push(`${cell(t)} を確かめる事例がありません。evals/ に足すまで、このスキルの変化は分かりません`);
   for (const [label, r] of [['変更前', before], ['変更後', after]]) if (r.problem) notes.push(`${label}: ${r.problem}`);
 
   for (const name of new Set([...before.cases.keys(), ...after.cases.keys()])) {
@@ -118,12 +123,17 @@ function report(beforePath, afterPath, tagsPath) {
       const pa = a.graded ? (a.passed.get(g) ?? 0) / a.graded : null;
       let mark = '';
       if (pb === null || pa === null) mark = '比べられない';
-      else if (pa < pb) { mark = '🔻 下がった'; down += 1; }
-      else if (pa > pb) { mark = '🔺 上がった'; up += 1; }
+      // 同じスキルどうしを比べても1回分は変わることがあるため、1回分の差は数えない
+      else if (Math.abs(pa - pb) * Math.min(a.graded, b.graded) > 1.001) {
+        if (pa < pb) { mark = '🔻 下がった'; down += 1; } else { mark = '🔺 上がった'; up += 1; }
+      } else if (pa !== pb) mark = '1回分の差';
+      else if (pa === 0) { mark = '⚠️ どちらも0回'; zero += 1; }
       const show = (r, p) => (p === null ? '—' : `${r.passed.get(g) ?? 0}/${r.graded}`);
       rows.push(`| ${cell(name)} | ${cell(g)} | ${show(b, pb)} | ${show(a, pa)} | ${mark} |`);
     }
   }
+
+  if (zero > 0) notes.push(`どちらも0回の項目が${zero}件あります。スキルが悪くなっても、この項目では分かりません`);
 
   const failed = Boolean(before.problem || after.problem || unusable > 0 || rows.length === 0);
   if (rows.length === 0) out.push('⚠️ **比べられません** — 判定できた事例がありません。');
@@ -131,7 +141,7 @@ function report(beforePath, afterPath, tagsPath) {
     if (failed) out.push('⚠️ **一部を比べられません** — 下の注意を確認してください。', '');
     out.push(`下がった項目: ${down}件、上がった項目: ${up}件`, '');
     out.push('| 事例 | 判定項目 | 変更前 | 変更後 | |', '| --- | --- | --- | --- | --- |', ...rows);
-    out.push('', '数字は「合格した回数/判定した回数」です。回数が少ないため、1回分の差は偶然のこともあります。');
+    out.push('', '数字は「合格した回数/判定した回数」です。同じスキルでも1回分は変わることがあるため、2回分以上の差だけを「下がった」「上がった」に数えます。');
   }
   if (notes.length > 0) out.push('', '**注意**', '', ...notes.map((n) => `- ${n}`));
   if (details.length > 0) out.push('', '<details><summary>変更後で不合格だった回の例</summary>', '', ...details, '', '</details>');
@@ -141,13 +151,13 @@ function report(beforePath, afterPath, tagsPath) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === 'tags' && args.length === 1) {
-  console.log(tags(args[0]).join('\n'));
+if (command === 'select' && args.length === 1) {
+  console.log(select(args[0]).cases.join('\n'));
 } else if (command === 'report' && args.length === 3) {
   const { text, failed } = report(...args);
   console.log(text);
   process.exitCode = failed ? 1 : 0;
 } else {
-  console.error('使い方: skill-eval.mjs tags <一覧> | report <変更前.json> <変更後.json> <タグの一覧>');
+  console.error('使い方: skill-eval.mjs select <変更ファイルの一覧> | report <変更前.json> <変更後.json> <変更ファイルの一覧>');
   process.exitCode = 2;
 }

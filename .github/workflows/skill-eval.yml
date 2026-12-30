@@ -43,7 +43,10 @@ jobs:
           BASE=$(git merge-base "origin/$BASE_REF" HEAD)
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           git -c core.quotePath=false diff --name-only "$BASE" HEAD > changed.txt
-          node .github/scripts/skill-eval.mjs tags changed.txt | tee tags.txt
+          node .github/scripts/skill-eval.mjs select changed.txt > cases.tmp
+          # 途中で失敗したときに、空の一覧を「事例なし」と読み違えないよう、最後に置く
+          mv cases.tmp cases.txt
+          cat cases.txt
 
       - name: 変更前と変更後のプラグインを用意する
         env:
@@ -57,7 +60,8 @@ jobs:
             mkdir -p "$dir"
             git archive "$commit" | tar x -C "$dir"
             rm -rf "$dir/evals"
-            cp -r evals "$dir/evals"
+            mkdir "$dir/evals"
+            while read -r name; do [ -z "$name" ] || cp -r "evals/$name" "$dir/evals/"; done < cases.txt
             # 評価機能は plugin.json を必要とするが、このリポジトリには marketplace.json しか無い
             echo '{"name":"tttdddkkk-skills","version":"0.0.0","skills":["./"]}' > "$dir/.claude-plugin/plugin.json"
           done
@@ -70,12 +74,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           set -uo pipefail
-          filter=()
-          if ! grep -qx ALL tags.txt; then
-            mapfile -t tags < <(grep . tags.txt)
-            if [ "${#tags[@]}" -eq 0 ]; then echo "スキルの変更がありません"; exit 0; fi
-            filter=(--tag "${tags[@]}")
-          fi
+          if ! grep -q . cases.txt; then echo "動かす事例がありません"; exit 0; fi
           for side in before after; do
             # 点数が低いだけでも終了コードは1になる。成否は次の集計で決める。
             claude plugin eval "$RUNNER_TEMP/$side" \
@@ -84,8 +83,7 @@ jobs:
               --model "$EVAL_MODEL" --runs "$EVAL_RUNS" --concurrency 4 \
               --max-cost-usd "$EVAL_MAX_COST" \
               --output-dir "$RUNNER_TEMP/results-$side" \
-              --json "$RUNNER_TEMP/$side.json" \
-              "${filter[@]}" || echo "$side: 終了コード $?"
+              --json "$RUNNER_TEMP/$side.json" || echo "$side: 終了コード $?"
           done
 
       - name: 結果を PR に書く
@@ -98,13 +96,13 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          if [ ! -f tags.txt ]; then
+          if [ ! -f cases.txt ]; then
             printf '## スキルの変更前後の比較\n\n⚠️ **比べられません** — 動かす事例を決める前に止まりました。実行ログを確認してください。\n' > body.md
             status=1
-          elif ! grep -q . tags.txt; then
-            printf '## スキルの変更前後の比較\n\nスキルとエージェントの変更が無いため、動かしていません。\n' > body.md
+          elif ! grep -q . cases.txt; then
+            printf '## スキルの変更前後の比較\n\n動かす事例に関係する変更が無いため、動かしていません。\n' > body.md
           else
-            node .github/scripts/skill-eval.mjs report "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" tags.txt > body.md || status=$?
+            node .github/scripts/skill-eval.mjs report "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" changed.txt > body.md || status=$?
           fi
           printf '\n[実行ログ](%s)\n' "$RUN_URL" >> body.md
           cat body.md >> "$GITHUB_STEP_SUMMARY"
