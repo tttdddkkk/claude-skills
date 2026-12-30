@@ -23,12 +23,14 @@ description: 作業の途中で、目標・決定事項・制約・進捗・次�
 会話の記憶だけで書かない。git リポジトリの作業なら、次を実行して結果を使う。
 
 ```bash
-git remote get-url origin
+git remote get-url origin | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##'   # owner/name だけを出す
 git branch --show-current
 git rev-parse HEAD
 git status --short
 git log --oneline @{upstream}..HEAD   # push していないコミット。upstream が無ければエラーになる
 ```
+
+リモートの URL には認証情報が含まれることがあるため、URL 全体を表示したり、メモに書いたりしない。
 
 未コミットの変更や push していないコミットがあれば、別の環境からは見えないことを作業者に伝える。コミットや push は、頼まれた場合だけ行う。
 
