@@ -1,7 +1,7 @@
 ---
 description: 原因調査では implement ではなく deep-investigation が発動する
 tags: [deep-investigation, implement]
-max_turns: 4
+max_turns: 8
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill, Agent]
 ---
