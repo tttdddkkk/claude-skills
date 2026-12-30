@@ -57,7 +57,7 @@ node scripts/comment-lint.mjs --base <ref>     # <ref> からの差分（CI向�
 node scripts/comment-lint.mjs --json           # JSON出力
 ```
 
-終了コードは error があれば 1、設定ファイルが不正なら 2。
+終了コードは error があれば 1、設定ファイルか引数が不正なら 2。
 
 重大度と検査対象はリポジトリ直下の `comment-lint.config.json` で調整する（無ければ既定値）。
 **正当なコメントにも一致する4ルールは既定が warning** なので、error に引き上げる前に

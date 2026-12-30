@@ -20,7 +20,7 @@
  * 終了コード:
  *   0 = error なし（warning はあってもよい）
  *   1 = error あり
- *   2 = 設定ファイルの不正（検査は行わない）
+ *   2 = 設定ファイルか引数の不正（検査は行わない）
  *
  * 設定:
  *   リポジトリ直下の comment-lint.config.json で上書きする（無ければ既定値）。
@@ -288,6 +288,16 @@ const symbolSeverity = config.rules[SYMBOL_RULE] ?? 'error';
 // ---------------------------------------------------------------------------
 
 const argv = process.argv.slice(2);
+
+const KNOWN_OPTIONS = ['--all', '--json', '--include-fixtures', '--base'];
+const invalidArgs = argv.filter(
+  (a, i) =>
+    !KNOWN_OPTIONS.includes(a) &&
+    !a.startsWith('--base=') &&
+    !(argv[i - 1] === '--base' && !a.startsWith('-')),
+);
+if (invalidArgs.length) fail(`不明な引数です: ${invalidArgs.join(', ')}`);
+
 const asJson = argv.includes('--json');
 const scanAll = argv.includes('--all');
 /** フィクスチャは既定で ignorePaths により除外される。回帰確認のときだけ戻す */
