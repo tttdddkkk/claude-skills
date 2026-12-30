@@ -137,7 +137,7 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 
 実装をワークツリーで進めるための2スキル。並行する PR どうしの衝突を避けるのが目的。
 
-`implement` は実装の入口で、コードに触れる前に実装計画を出し、同じメッセージでワークツリーを作るかとブランチ名を聞く。作るかどうかはスキルが判定せず、毎回作業者が決める（CLAUDE.md の記述や依頼の種類は、おすすめの理由として添えるだけ）。作る場合は `worktree-create` を呼ぶ。
+`implement` は実装の入口で、コードに触れる前に実装計画を出し、同じメッセージでワークツリーを作るかとブランチ名を聞く。作るかどうかはスキルが判定せず、毎回作業者が決める（CLAUDE.md の記述や依頼の種類は、おすすめの理由として添えるだけ）。作る場合は `worktree-create` を呼ぶ。計画には完了条件と禁止事項を書き、レビューで1件ずつ判定する。
 
 `worktree-create` は `origin` を fetch して既定ブランチの最新から `.claude/worktrees/<名前>` に作り、lockfile に応じて依存を入れ、`EnterWorktree` で作業場所を移す。削除は行わず、作成時にワークツリーが5個以上か、マージ済み（スカッシュマージ後に push 先のブランチが消えたものを含む）があれば一覧で知らせる。
 
@@ -147,11 +147,11 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 
 `implement` の実装が終わったあとを引き継ぎ、レビュー、修正、ドラフト PR の作成まで進める。`implement` の最後から呼ばれる。
 
-レビューと修正は、別々のサブエージェントが担当する。`fixer` が直すたびに `reviewer` が確かめ、修正は最大3回で打ち切る。残った指摘は直さず、PR の本文に書く。本文は `pr-description` で書く。マージは行わない。
+レビューと修正は、別々のサブエージェントが担当する。`fixer` が直すたびに `reviewer` が確かめ、修正は最大3回で打ち切る。`reviewer` は、計画の完了条件と禁止事項を満たしたかも1件ずつ判定する。残った指摘は直さず、PR の本文に書く。本文は `pr-description` で書く。マージは行わない。
 
 対象リポジトリの `CLAUDE.md` / `AGENTS.md` に PR やコミットの決まりがあれば、そちらを優先する。
 
-- `agents/reviewer.md` — 差分を読み、直すべき指摘を返す。観点は通常のコードレビューと、[anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review) から取り込んだセキュリティ（[ライセンス](THIRD_PARTY_NOTICES.md)）
+- `agents/reviewer.md` — 差分を読み、直すべき指摘と、完了条件・禁止事項の判定を返す。観点は通常のコードレビューと、[anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review) から取り込んだセキュリティ（[ライセンス](THIRD_PARTY_NOTICES.md)）
 - `agents/fixer.md` — 指摘だけを直す
 
 ### `break-check`
