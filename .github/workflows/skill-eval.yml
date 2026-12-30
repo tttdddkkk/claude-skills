@@ -1,0 +1,120 @@
+name: スキルの変更前後の比較
+
+# PR に skill-eval ラベルを付けたときだけ動く。もう一度動かすときは、ラベルを外して付け直す。
+# 事例1件につき「回数 × 2（変更前と変更後）」だけ Claude を動かし、プランの使用量を消費する。
+on:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: skill-eval-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+env:
+  EVAL_MODEL: sonnet
+  EVAL_RUNS: 3
+  # 変更前・変更後それぞれの上限（定価換算のドル）
+  EVAL_MAX_COST: 5
+
+jobs:
+  skill-eval:
+    # フォークからの PR にはシークレットが渡らないため、動かさない
+    if: github.event.label.name == 'skill-eval' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 動かす事例を決める
+        id: select
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          BASE=$(git merge-base "origin/$BASE_REF" HEAD)
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          git -c core.quotePath=false diff --name-only "$BASE" HEAD > changed.txt
+          node .github/scripts/skill-eval.mjs tags changed.txt | tee tags.txt
+
+      - name: 変更前と変更後のプラグインを用意する
+        env:
+          BASE: ${{ steps.select.outputs.base }}
+        run: |
+          set -euo pipefail
+          # 事例は両方とも変更後のものを使う。事例まで変わると、比べたことにならない。
+          for side in before after; do
+            commit=HEAD; [ "$side" = before ] && commit=$BASE
+            dir="$RUNNER_TEMP/$side"
+            mkdir -p "$dir"
+            git archive "$commit" | tar x -C "$dir"
+            rm -rf "$dir/evals"
+            cp -r evals "$dir/evals"
+            # 評価機能は plugin.json を必要とするが、このリポジトリには marketplace.json しか無い
+            echo '{"name":"tttdddkkk-skills","version":"0.0.0","skills":["./"]}' > "$dir/.claude-plugin/plugin.json"
+          done
+
+      - name: Claude Code を入れる
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: 変更前と変更後で事例を動かす
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -uo pipefail
+          filter=()
+          if ! grep -qx ALL tags.txt; then
+            mapfile -t tags < <(grep . tags.txt)
+            if [ "${#tags[@]}" -eq 0 ]; then echo "スキルの変更がありません"; exit 0; fi
+            filter=(--tag "${tags[@]}")
+          fi
+          for side in before after; do
+            # 点数が低いだけでも終了コードは1になる。成否は次の集計で決める。
+            claude plugin eval "$RUNNER_TEMP/$side" \
+              --trust-plugin --ablation none --no-publish \
+              --model "$EVAL_MODEL" --runs "$EVAL_RUNS" --concurrency 4 \
+              --max-cost-usd "$EVAL_MAX_COST" \
+              --output-dir "$RUNNER_TEMP/results-$side" \
+              --json "$RUNNER_TEMP/$side.json" \
+              "${filter[@]}" || echo "$side: 終了コード $?"
+          done
+
+      - name: 結果を PR に書く
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          status=0
+          if [ -f tags.txt ] && ! grep -q . tags.txt; then
+            printf '## スキルの変更前後の比較\n\nスキルとエージェントの変更が無いため、動かしていません。\n' > body.md
+          else
+            node .github/scripts/skill-eval.mjs report "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" tags.txt > body.md || status=$?
+          fi
+          printf '\n[実行ログ](%s)\n' "$RUN_URL" >> body.md
+          cat body.md >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR_NUMBER" --body-file body.md || status=1
+          exit "$status"
+
+      - name: 詳しい結果を保存
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: skill-eval-${{ github.event.pull_request.number }}
+          path: |
+            ${{ runner.temp }}/before.json
+            ${{ runner.temp }}/after.json
+            ${{ runner.temp }}/results-*/report.html
+          retention-days: 14
+          if-no-files-found: ignore

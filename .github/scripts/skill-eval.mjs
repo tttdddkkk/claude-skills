@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+// スキルの変更前後の評価（.github/workflows/skill-eval.yml）で使う。
+//
+//   skill-eval.mjs tags <変更ファイルの一覧>
+//     変更されたスキルに関係する事例のタグを1行ずつ出す。すべての事例を動かすときは ALL だけを出す。
+//   skill-eval.mjs report <変更前.json> <変更後.json> <タグの一覧>
+//     2回分の結果を Markdown の表にする。比べられない結果が混ざっていれば終了コード1。
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+
+const SHARED = /^(evals\/|\.github\/workflows\/skill-eval\.yml$|\.github\/scripts\/skill-eval\.mjs$)/;
+
+function tags(listPath) {
+  const files = readFileSync(listPath, 'utf8').split('\n').filter(Boolean);
+  if (files.some((f) => SHARED.test(f))) return ['ALL'];
+  const found = new Set();
+  for (const f of files) {
+    const [dir, second] = f.split('/');
+    if (dir === 'agents' && second?.endsWith('.md')) found.add(`agents-${second.slice(0, -3)}`);
+    // SKILL.md の無いディレクトリとルート直下のファイルは、スキルの動作に関係しない
+    else if (second && existsSync(`${dir}/SKILL.md`)) found.add(dir);
+  }
+  if (found.size > 0) found.add('always');
+  return [...found];
+}
+
+/** 変更されたのに、確かめる事例が1件も無いスキル。0件を「問題なし」と読まれないように知らせる。 */
+function untested(tagsPath) {
+  const covered = new Set();
+  for (const name of readdirSync('evals')) {
+    const file = `evals/${name}/prompt.md`;
+    if (!existsSync(file)) continue;
+    const m = readFileSync(file, 'utf8').match(/^tags: \[(.*)\]$/m);
+    for (const t of m?.[1].split(',') ?? []) covered.add(t.trim());
+  }
+  return readFileSync(tagsPath, 'utf8').split('\n').filter((t) => t && t !== 'ALL' && !covered.has(t));
+}
+
+function load(path) {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    return { problem: `結果を読めません（${e.message}）`, cases: new Map() };
+  }
+  const problem = doc.partial ? `途中で止まりました（${doc.partialReason}）` : null;
+  return { problem, cost: doc.costUsd, version: doc.claudeVersion, cases: new Map((doc.cases ?? []).map((c) => [c.name, c])) };
+}
+
+/** 事例ごとに、判定できた回数と、判定項目ごとの合格数を数える。 */
+function count(c) {
+  const runs = c?.arms?.with ?? [];
+  const graded = runs.filter((r) => (r.graders ?? []).length > 0);
+  const passed = new Map();
+  for (const r of graded) for (const g of r.graders) passed.set(g.name, (passed.get(g.name) ?? 0) + (g.passed ? 1 : 0));
+  const errors = [...new Set(runs.map((r) => r.error).filter(Boolean))];
+  return { total: runs.length, graded: graded.length, passed, errors };
+}
+
+const cell = (s) => String(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|').replace(/[<>`@]/g, '').slice(0, 160);
+
+function report(beforePath, afterPath, tagsPath) {
+  const before = load(beforePath);
+  const after = load(afterPath);
+  const out = ['## スキルの変更前後の比較', ''];
+  const rows = [];
+  const notes = [];
+  let down = 0;
+  let up = 0;
+  let unusable = 0;
+  for (const t of untested(tagsPath)) notes.push(`${cell(t)} を確かめる事例がありません。evals/ に足すまで、このスキルの変化は分かりません`);
+  for (const [label, r] of [['変更前', before], ['変更後', after]]) if (r.problem) notes.push(`${label}: ${r.problem}`);
+
+  for (const name of new Set([...before.cases.keys(), ...after.cases.keys()])) {
+    const b = count(before.cases.get(name));
+    const a = count(after.cases.get(name));
+    for (const [label, r] of [['変更前', b], ['変更後', a]]) {
+      if (r.graded < r.total) notes.push(`${name}（${label}）: ${r.total}回のうち${r.total - r.graded}回は判定できませんでした`);
+      for (const e of r.errors) notes.push(`${name}（${label}）のエラー: ${cell(e)}`);
+    }
+    if (b.graded === 0 || a.graded === 0 || b.graded < b.total || a.graded < a.total) unusable += 1;
+    for (const g of new Set([...b.passed.keys(), ...a.passed.keys()])) {
+      const pb = b.graded ? (b.passed.get(g) ?? 0) / b.graded : null;
+      const pa = a.graded ? (a.passed.get(g) ?? 0) / a.graded : null;
+      let mark = '';
+      if (pb === null || pa === null) mark = '比べられない';
+      else if (pa < pb) { mark = '🔻 下がった'; down += 1; }
+      else if (pa > pb) { mark = '🔺 上がった'; up += 1; }
+      const show = (r, p) => (p === null ? '—' : `${r.passed.get(g) ?? 0}/${r.graded}`);
+      rows.push(`| ${cell(name)} | ${cell(g)} | ${show(b, pb)} | ${show(a, pa)} | ${mark} |`);
+    }
+  }
+
+  const failed = Boolean(before.problem || after.problem || unusable > 0 || rows.length === 0);
+  if (rows.length === 0) out.push('⚠️ **比べられません** — 判定できた事例がありません。');
+  else {
+    if (failed) out.push('⚠️ **一部を比べられません** — 下の注意を確認してください。', '');
+    out.push(`下がった項目: ${down}件、上がった項目: ${up}件`, '');
+    out.push('| 事例 | 判定項目 | 変更前 | 変更後 | |', '| --- | --- | --- | --- | --- |', ...rows);
+    out.push('', '数字は「合格した回数/判定した回数」です。回数が少ないため、1回分の差は偶然のこともあります。');
+  }
+  if (notes.length > 0) out.push('', '**注意**', '', ...notes.map((n) => `- ${n}`));
+  const cost = (before.cost ?? 0) + (after.cost ?? 0);
+  out.push('', `Claude Code ${cell(after.version ?? before.version ?? '不明')}、使用量の目安 $${cost.toFixed(2)}（定価換算）`);
+  return { text: out.join('\n'), failed };
+}
+
+const [command, ...args] = process.argv.slice(2);
+if (command === 'tags' && args.length === 1) {
+  console.log(tags(args[0]).join('\n'));
+} else if (command === 'report' && args.length === 3) {
+  const { text, failed } = report(...args);
+  console.log(text);
+  process.exitCode = failed ? 1 : 0;
+} else {
+  console.error('使い方: skill-eval.mjs tags <一覧> | report <変更前.json> <変更後.json> <タグの一覧>');
+  process.exitCode = 2;
+}
