@@ -145,9 +145,13 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 
 ### `review-fix-pr`
 
-`implement` の実装が終わったあとを引き継ぎ、レビュー、修正、ドラフト PR の作成まで進める。`implement` の最後から呼ばれる。
+`implement` の実装が終わったあとを引き継ぎ、レビュー、修正、検証、ドラフト PR の作成まで進める。`implement` の最後から呼ばれる。
 
-レビューと修正は、別々のサブエージェントが担当する。`fixer` が直すたびに `reviewer` が確かめ、修正は最大3回で打ち切る。`reviewer` は、計画の完了条件と禁止事項を満たしたかも1件ずつ判定する。残った指摘は直さず、PR の本文に書く。本文は `pr-description` で書く。マージは行わない。
+レビューと修正は、別々のサブエージェントが担当する。`fixer` が直すたびに `reviewer` が確かめ、修正は最大3回で打ち切る。`reviewer` は、計画の完了条件と禁止事項を満たしたかも1件ずつ判定する。残った指摘は直さず、PR の本文に書く。
+
+PR を作る前に、完了条件と禁止事項を1件ずつ実際に動かして確かめる（画面の変更は `break-check`）。結果は表にして PR の本文に載せ、マージするかの判断材料にする。
+
+本文は `pr-description` で書く。マージは行わない。
 
 対象リポジトリの `CLAUDE.md` / `AGENTS.md` に PR やコミットの決まりがあれば、そちらを優先する。
 
@@ -246,7 +250,7 @@ git clone https://github.com/tttdddkkk/claude-skills.git ~/.claude/skills
 
 `implement` も `worktree-create` と対でコピーする（ワークツリーを作るときに呼ぶため）。
 
-`implement` から PR 作成まで進めるには、さらに `review-fix-pr` と `pr-description` をコピーし、サブエージェントを `~/.claude/agents/` に置く。`~/.claude/skills` に clone しただけでは、サブエージェントは読み込まれない。
+`implement` から PR 作成まで進めるには、さらに `review-fix-pr`、`pr-description`、`break-check` をコピーし、サブエージェントを `~/.claude/agents/` に置く。`~/.claude/skills` に clone しただけでは、サブエージェントは読み込まれない。
 
 ```bash
 mkdir -p ~/.claude/agents
