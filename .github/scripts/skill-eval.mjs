@@ -169,7 +169,8 @@ function limits(path, thresholdText) {
     const info = m.rate_limit_info ?? {};
     // 形が変わったときに調べられるよう、数字を伏せて実行ログに残す（1未満かどうかだけは分かる）
     console.error(JSON.stringify(info).replace(/\b0\.|\d/g, (d) => (d === '0.' ? d : '#')));
-    // utilization は使った割合（0〜1）。unifiedWindows は公式の型定義に無いため、無くなれば「確かめられない」になる
+    // utilization は使った割合（0〜1）。1回の返答で両方の枠が届くことを、2026-12-30 に GitHub の実行ログで確かめた。
+    // unifiedWindows は公式の型定義に無いため、無くなれば「確かめられない」になる
     const add = (key, used) => {
       if (WINDOWS[key] && typeof used === 'number') remaining.set(WINDOWS[key], Math.max(0, 1 - used) * 100);
     };
