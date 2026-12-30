@@ -324,14 +324,15 @@ function collectLines() {
   if (scanAll) return collectFromWorktree();
   return collectFromDiff(
     baseRef
-      ? `git diff --unified=0 --no-color ${JSON.stringify(baseRef)}...HEAD`
-      : 'git diff --cached --unified=0 --no-color',
+      ? `git -c core.quotePath=false diff --unified=0 --no-color ${JSON.stringify(baseRef)}...HEAD`
+      : 'git -c core.quotePath=false diff --cached --unified=0 --no-color',
   );
 }
 
 function collectFromWorktree() {
-  const files = sh('git ls-files')
-    .split('\n')
+  // -z なら、特殊文字を含む名前も引用符なしの生のパスで返る
+  const files = sh('git ls-files -z')
+    .split('\0')
     .filter((f) => f && TARGET_EXT.test(f) && !isIgnored(f));
   const out = [];
   for (const file of files) {
@@ -358,6 +359,18 @@ function collectFromDiff(cmd) {
   let lineNo = 0;
 
   for (const raw of diff.split('\n')) {
+    if (raw.startsWith('diff --git ')) {
+      file = null;
+      continue;
+    }
+    // `"` や `\` を含む名前は core.quotePath=false でも引用符で囲まれる。検査せず、飛ばしたことを知らせる
+    if (!file && raw.startsWith('+++ "b/')) {
+      const escaped = raw.slice('+++ "b/'.length).trim().slice(0, -1);
+      if (TARGET_EXT.test(escaped) && !isIgnored(escaped)) {
+        console.error(`検査を飛ばしました（特殊文字を含むファイル名）: ${escaped}`);
+      }
+      continue;
+    }
     if (raw.startsWith('+++ b/')) {
       const path = raw.slice(6).trim();
       file = path === '/dev/null' ? null : path;
