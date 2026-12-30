@@ -5,6 +5,9 @@
 //     動かす事例の名前を1行ずつ出す。
 //   skill-eval.mjs report <変更前.json> <変更後.json> <変更ファイルの一覧>
 //     2回分の結果を Markdown の表にする。比べられない結果が混ざっていれば終了コード1。
+//   skill-eval.mjs limits <claude -p の stream-json 出力> <しきい値(%)>
+//     プランの残りの利用枠がしきい値以下か、確かめられなければ、知らせる文を出して終了コード3。
+//     公開リポジトリのコメントに載るため、残量の数字そのものは出さない。
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 // 比較の仕組みだけを変えたときは、動くことを確かめる最小限の事例（always）だけにする
@@ -150,6 +153,37 @@ function report(beforePath, afterPath, listPath) {
   return { text: out.join('\n'), failed };
 }
 
+const WINDOWS = { five_hour: '5時間の枠', '5h': '5時間の枠', seven_day: '週の枠', '7d': '週の枠' };
+
+function limits(path, thresholdText) {
+  const threshold = Number(thresholdText);
+  const remaining = new Map();
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    let m;
+    try {
+      m = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (m.type !== 'rate_limit_event') continue;
+    const info = m.rate_limit_info ?? {};
+    // 形だけを実行ログに残す。値は数字を伏せる
+    console.error(JSON.stringify(info).replace(/\d/g, '#'));
+    const add = (key, used) => {
+      if (WINDOWS[key] && typeof used === 'number') remaining.set(WINDOWS[key], Math.max(0, 1 - used) * 100);
+    };
+    add(info.rateLimitType, info.utilization);
+    for (const [key, w] of Object.entries(info.unifiedWindows ?? {})) add(key, w?.utilization);
+  }
+  const low = [...remaining].filter(([, left]) => left <= threshold).map(([name]) => name);
+  const unknown = [...new Set(Object.values(WINDOWS))].filter((name) => !remaining.has(name));
+  if (low.length === 0 && unknown.length === 0) return null;
+  const reasons = [];
+  if (low.length > 0) reasons.push(`${low.join('と')}の残りが${threshold}%以下です。`);
+  if (unknown.length > 0) reasons.push(`${unknown.join('と')}の残りを確かめられませんでした。`);
+  return ['## スキルの変更前後の比較', '', `⏸️ **まだ動かしていません** — ${reasons.join('')}`, '', 'このまま動かすときは、`skill-eval-force` ラベルを付けてください。'].join('\n');
+}
+
 const [command, ...args] = process.argv.slice(2);
 if (command === 'select' && args.length === 1) {
   console.log(select(args[0]).cases.join('\n'));
@@ -157,7 +191,13 @@ if (command === 'select' && args.length === 1) {
   const { text, failed } = report(...args);
   console.log(text);
   process.exitCode = failed ? 1 : 0;
+} else if (command === 'limits' && args.length === 2) {
+  const alert = limits(args[0], args[1]);
+  if (alert) {
+    console.log(alert);
+    process.exitCode = 3;
+  }
 } else {
-  console.error('使い方: skill-eval.mjs select <変更ファイルの一覧> | report <変更前.json> <変更後.json> <変更ファイルの一覧>');
+  console.error('使い方: skill-eval.mjs select <変更ファイルの一覧> | report <変更前.json> <変更後.json> <変更ファイルの一覧> | limits <stream-json> <しきい値>');
   process.exitCode = 2;
 }
