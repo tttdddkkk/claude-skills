@@ -123,6 +123,16 @@ UI/UX について気づいたことを、あとで記事にまとめられる�
 - `retrospective/templates/record.md` — 振り返り記録1件の形式
 - `harness-improve/templates/improvements.md` — 処理済みの記録と、反映・見送った対策の記録の形式
 
+### `handoff`
+
+作業の途中で引き継ぎメモを残し、別のセッションで続きから再開する。
+
+書くときは、git の実際の状態を調べてから、目標・決定事項・制約・進捗・次の手順を残す。決定事項と制約は要約せず、作業者の言葉のまま引用する。再開するときは、メモをそのまま信じず、ブランチやコミットの実際の状態と照合してから進む。
+
+`retrospective` は失敗と学びの記録で、`handoff` は作業を続けるための記録。保存先は `retrospective` と同じく作業者が決め、分からなければ聞く。
+
+- `handoff/templates/handoff.md` — 引き継ぎメモの形式
+
 ### `scenario-consistency-check`
 
 ゲームのシナリオ・プロット・場面設計書の整合性を調べ、矛盾の候補を報告する。
