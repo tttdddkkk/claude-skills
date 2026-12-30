@@ -330,8 +330,9 @@ function collectLines() {
 }
 
 function collectFromWorktree() {
-  const files = sh('git -c core.quotePath=false ls-files')
-    .split('\n')
+  // -z なら、特殊文字を含む名前も引用符なしの生のパスで返る
+  const files = sh('git ls-files -z')
+    .split('\0')
     .filter((f) => f && TARGET_EXT.test(f) && !isIgnored(f));
   const out = [];
   for (const file of files) {
