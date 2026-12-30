@@ -79,7 +79,8 @@ jobs:
           for side in before after; do
             # 点数が低いだけでも終了コードは1になる。成否は次の集計で決める。
             claude plugin eval "$RUNNER_TEMP/$side" \
-              --trust-plugin --ablation none --no-publish \
+              --trust-plugin --scaffold --ablation none --no-publish --keep-temp \
+              --allow-tools Write Edit \
               --model "$EVAL_MODEL" --runs "$EVAL_RUNS" --concurrency 4 \
               --max-cost-usd "$EVAL_MAX_COST" \
               --output-dir "$RUNNER_TEMP/results-$side" \
@@ -97,7 +98,10 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          if [ -f tags.txt ] && ! grep -q . tags.txt; then
+          if [ ! -f tags.txt ]; then
+            printf '## スキルの変更前後の比較\n\n⚠️ **比べられません** — 動かす事例を決める前に止まりました。実行ログを確認してください。\n' > body.md
+            status=1
+          elif ! grep -q . tags.txt; then
             printf '## スキルの変更前後の比較\n\nスキルとエージェントの変更が無いため、動かしていません。\n' > body.md
           else
             node .github/scripts/skill-eval.mjs report "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" tags.txt > body.md || status=$?

@@ -6,7 +6,4 @@ timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill, Agent]
 ---
 
-TODOアプリに「完了したものを隠す」切り替えボタンを追加して。
-
-リポジトリは React と TypeScript で、一覧は src/TodoList.tsx にあります。
-props は todos: { id: string; title: string; done: boolean }[] だけで、todos.map で全件を li にして表示しています。状態管理のライブラリは使っていません。
+TODOアプリの一覧に、「完了したものを隠す」切り替えボタンを追加して。

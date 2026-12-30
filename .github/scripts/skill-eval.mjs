@@ -48,7 +48,9 @@ function load(path) {
 
 /** 事例ごとに、判定できた回数と、判定項目ごとの合格数を数える。 */
 function count(c) {
-  const runs = c?.arms?.with ?? [];
+  const all = c?.arms?.with ?? [];
+  // ターン数の上限で止まった回も、そこまでの内容で判定されている
+  const runs = all.map((r) => (/maximum number of turns/.test(r.error ?? '') ? { ...r, error: null } : r));
   const graded = runs.filter((r) => (r.graders ?? []).length > 0);
   const passed = new Map();
   for (const r of graded) for (const g of r.graders) passed.set(g.name, (passed.get(g.name) ?? 0) + (g.passed ? 1 : 0));
@@ -56,7 +58,33 @@ function count(c) {
   return { total: runs.length, graded: graded.length, passed, errors };
 }
 
-const cell = (s) => String(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|').replace(/[<>`@]/g, '').slice(0, 160);
+/** 不合格の理由を読めるよう、その回で使ったツールと最後の返答を取り出す。記録が残っていなければ null。 */
+function trace(run) {
+  let lines;
+  try {
+    lines = readFileSync(run.tracePath, 'utf8').split('\n');
+  } catch {
+    return null;
+  }
+  const tools = [];
+  let reply = '';
+  for (const line of lines) {
+    let m;
+    try {
+      m = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (m.type !== 'assistant' || m.parent_tool_use_id) continue;
+    for (const block of m.message?.content ?? []) {
+      if (block.type === 'tool_use') tools.push(block.name === 'Skill' ? `Skill(${block.input?.skill})` : block.name);
+      if (block.type === 'text' && block.text.trim()) reply = block.text;
+    }
+  }
+  return { tools, reply };
+}
+
+const cell = (s) => String(s).replace(/\s+/g, ' ').replace(/\|/g, '\\|').replace(/[<>`@]/g, '').slice(0, 300);
 
 function report(beforePath, afterPath, tagsPath) {
   const before = load(beforePath);
@@ -67,6 +95,7 @@ function report(beforePath, afterPath, tagsPath) {
   let down = 0;
   let up = 0;
   let unusable = 0;
+  const details = [];
   for (const t of untested(tagsPath)) notes.push(`${cell(t)} を確かめる事例がありません。evals/ に足すまで、このスキルの変化は分かりません`);
   for (const [label, r] of [['変更前', before], ['変更後', after]]) if (r.problem) notes.push(`${label}: ${r.problem}`);
 
@@ -78,6 +107,12 @@ function report(beforePath, afterPath, tagsPath) {
       for (const e of r.errors) notes.push(`${name}（${label}）のエラー: ${cell(e)}`);
     }
     if (b.graded === 0 || a.graded === 0 || b.graded < b.total || a.graded < a.total) unusable += 1;
+    const miss = (after.cases.get(name)?.arms?.with ?? []).find((r) => (r.graders ?? []).some((g) => !g.passed));
+    const t = miss && trace(miss);
+    if (t) {
+      const names = miss.graders.filter((g) => !g.passed).map((g) => g.name).join('、');
+      details.push(`- **${cell(name)}**（不合格: ${cell(names)}）`, `  - 使ったツール: ${cell(t.tools.join(' → ')) || 'なし'}`, `  - 最後の返答: ${cell(t.reply) || 'なし'}`);
+    }
     for (const g of new Set([...b.passed.keys(), ...a.passed.keys()])) {
       const pb = b.graded ? (b.passed.get(g) ?? 0) / b.graded : null;
       const pa = a.graded ? (a.passed.get(g) ?? 0) / a.graded : null;
@@ -99,6 +134,7 @@ function report(beforePath, afterPath, tagsPath) {
     out.push('', '数字は「合格した回数/判定した回数」です。回数が少ないため、1回分の差は偶然のこともあります。');
   }
   if (notes.length > 0) out.push('', '**注意**', '', ...notes.map((n) => `- ${n}`));
+  if (details.length > 0) out.push('', '<details><summary>変更後で不合格だった回の例</summary>', '', ...details, '', '</details>');
   const cost = (before.cost ?? 0) + (after.cost ?? 0);
   out.push('', `Claude Code ${cell(after.version ?? before.version ?? '不明')}、使用量の目安 $${cost.toFixed(2)}（定価換算）`);
   return { text: out.join('\n'), failed };
